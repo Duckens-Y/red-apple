@@ -71,10 +71,17 @@ function draw(){
   if(view<0)n=n.map(v=>-v)
   let diffuse=max(0,dot(n,light)),spec=pow(max(0,dot(n,shine)),24)
   let rim=pow(max(0,1-view/6),3)
-  let red=61+187*diffuse+116*rim+42*spec+21*n[2]
-  let green=2+14*diffuse+98*spec,blue=12+17*diffuse+93*spec+20*rim
-  if(type===1){red=119+117*diffuse;green=21+41*diffuse;blue=20+27*diffuse}
-  if(type===2){red=128+112*diffuse+42*n[1];green=7+23*diffuse;blue=15+16*diffuse}
+  // Keep the fruit's yellow blush attached to the skin as it turns.
+  const [x,y,z]=vertices[a].map((v,i)=>(v+vertices[b][i]+vertices[c][i])/3)
+  const streak=.5+.3*sin(17*Math.atan2(z,x)+y*3)+.2*cos(31*Math.atan2(z,x))
+  const blush=max(0,(y-.46)*2.6)*(.38+.62*streak)
+  const fill=max(0,.48*n[2]+.27*n[1]+.25)
+  const tone=.58*diffuse+.42*fill
+  let red=76+188*tone+39*rim+21*streak+22*blush+28*spec
+  let green=8+34*tone*tone+74*blush+100*spec+8*rim
+  let blue=9+13*tone+8*streak+102*spec+4*rim
+  if(type===1){red=82+87*diffuse;green=45+63*diffuse;blue=20+35*diffuse}
+  if(type===2){red=37+80*tone;green=73+98*tone;blue=21+20*tone}
   queue.push([(p[2]+q[2]+r[2])/3,a,b,c,`rgb(${red},${green},${blue})`])
  }
  ctx.lineWidth=max(.93*dpr,scale*.005);ctx.lineJoin='round'
