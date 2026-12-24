@@ -69,32 +69,25 @@ for(let i=skin.length-1;i>0;i--){
 const selected=[]
 for(const face of skin){
  if(selected.some(other=>face.slice(0,3).filter(v=>other.slice(0,3).includes(v)).length>=2))continue
- face[4]=selected.length%2?'glass':'mirror'
+ face[4]='mirror'
  selected.push(face)
- if(selected.length===Math.round(skin.length*.15))break
+ if(selected.length===Math.round(skin.length*.055))break
 }
-function materialPaint(kind,n,p,q,r,points){
+// Opaque red chrome reflecting a broad studio panel and a narrow strip light.
+function chrome(n,p,q,r,points,red,green,blue){
  const eye=unit(p.map((v,i)=>(i===2?6:0)-(v+q[i]+r[i])/3))
- const facing=max(0,dot(n,eye))
- const [rx,ry,rz]=n.map((v,i)=>2*facing*v-eye[i])
- const u=ry+.36*rx+.14*rz
- const angle=Math.atan2(rx,rz)*1+1.13
+ const [x,y,z]=n.map((v,i)=>2*dot(n,eye)*v-eye[i])
  const cx=points.reduce((s,v)=>s+v[0],0)/3,cy=points.reduce((s,v)=>s+v[1],0)/3
- const dx=cos(angle)*scale*.15,dy=sin(angle)*scale*.15
+ const angle=1.15+.5*x
+ const dx=cos(angle)*scale*.145,dy=sin(angle)*scale*.145
  const g=ctx.createLinearGradient(cx-dx,cy-dy,cx+dx,cy+dy)
- if(kind==='glass'){
-  const a=.12+.34*pow(1-facing,3)+.14*max(0,ry)
-  const h=.49+.33*sin(5*u+rx)
-  for(const [t,k] of [[0,.9],[h-.12,.32],[h,1.85],[h+.038,.6],[1,.16]])
-   g.addColorStop(t,'rgba(194,236,255,'+min(1,k*a)+')')
- }else{
-  // Reflected studio horizon and softboxes in a black environment.
-  for(let i=0;i<=16;i++){
-   const t=i/16,v=u+(.5-t)*.71
-   const box=pow(max(0,cos(v*5+rx*2)),12)
-   const L=min(251,26+110*max(0,v)+158*box+137*Math.exp(-Math.abs(v+.12)*16)+54*(1-t))
-   g.addColorStop(t,'rgb('+(L+max(0,-v)*40)+','+(L*.99)+','+(L+12)+')')
-  }
+ for(let i=0;i<=32;i++){
+  const t=i/32,u=y+.39*x+.19*z+(.5-t)*.83
+  const strip=Math.pow(Math.max(0,cos(4.6*u)),32)
+  const panel=.5+.5*sin(u*6+.5)
+  const k=.57+.57*panel
+  const flash=strip*(.55+.35*panel)
+  g.addColorStop(t,`rgb(${red*k+43+170*flash},${green*k+38*panel+195*flash},${blue*k+28*panel+175*flash})`)
  }
  return g
 }
@@ -107,14 +100,9 @@ function draw(){
  for(let [a,b,c,type,kind] of faces){
   let p=world[a],q=world[b],r=world[c],n=unit(cross(sub(q,p),sub(r,p)))
   let view=dot(n,sub([0,0,6],p))
-  if(!view||view<0&&type===1)continue
-  if(view<0&&!type){
-   const inner=33+38*Math.abs(n[1])
-   queue.push([-6+(p[2]+q[2]+r[2])/3,a,b,c,kind==='glass'?'#101018':'rgb('+inner+',8,16)','#19050b'])
-   continue
-  }
+  if(!view||view<0&&type!==2)continue
   if(view<0)n=n.map(v=>-v)
-  let diffuse=max(0,dot(n,light)),spec=pow(max(0,dot(n,shine)),24)
+  let diffuse=max(0,dot(n,light)),spec=pow(max(0,dot(n,shine)),35)
   let rim=pow(max(0,1-view/6),3)
   // Keep the fruit's yellow blush attached to the skin as it turns.
   const [x,y,z]=vertices[a].map((v,i)=>(v+vertices[b][i]+vertices[c][i])/3)
@@ -122,19 +110,18 @@ function draw(){
   const blush=max(0,(y-.46)*2.6)*(.38+.62*streak)
   const fill=max(0,.48*n[2]+.27*n[1]+.25)
   const tone=.58*diffuse+.42*fill
-  let red=76+188*tone+39*rim+21*streak+22*blush+28*spec
-  let green=8+34*tone*tone+74*blush+100*spec+8*rim
+  let red=76+188*tone+68*rim+21*streak+22*blush+28*spec
+  let green=8+34*tone*tone+48*blush+100*spec+8*rim
   let blue=9+13*tone+8*streak+102*spec+4*rim
   if(type===1){red=82+87*diffuse;green=45+63*diffuse;blue=20+35*diffuse}
   if(type===2){red=37+80*tone;green=73+98*tone;blue=21+20*tone}
-  const paint=kind?materialPaint(kind,n,p,q,r,[screen[a],screen[b],screen[c]]):`rgb(${red},${green},${blue})`
-  queue.push([(p[2]+q[2]+r[2])/3,a,b,c,paint,kind==='glass'?'#afd8ecac':kind?'#181c27':'#260008'])
+  queue.push([(p[2]+q[2]+r[2])/3,a,b,c,kind?chrome(n,p,q,r,[screen[a],screen[b],screen[c]],red,green,blue):`rgb(${red},${green},${blue})`])
  }
  ctx.lineWidth=max(.93*dpr,scale*.005);ctx.lineJoin='round'
- ctx.strokeStyle='#260008'
- for(let [,a,b,c,color,edge] of queue.sort((a,b)=>a[0]-b[0])){
+ ctx.strokeStyle='rgba(49,3,11,.74)'
+ for(let [,a,b,c,color] of queue.sort((a,b)=>a[0]-b[0])){
   ctx.beginPath();ctx.moveTo(...screen[a]);ctx.lineTo(...screen[b]);ctx.lineTo(...screen[c]);ctx.closePath()
-  ctx.strokeStyle=edge;ctx.fillStyle=color;ctx.fill();ctx.stroke()
+  ctx.fillStyle=color;ctx.fill();ctx.stroke()
  }
 }
 function resize(){
