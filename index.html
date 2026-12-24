@@ -17,7 +17,7 @@ dialog button{position:absolute;top:calc(100% + 4vh);bottom:auto;width:44px;bord
 @media(max-height:480px){dialog p{font-size:24px}dialog p::after{display:none}dialog button{top:100%}}
 @media(prefers-reduced-motion:no-preference){dialog[open] p{animation:appear .65s ease-out}@keyframes appear{from{opacity:0;transform:translateY(12px)}}}
 </style></head>
-<body><canvas tabindex="0" aria-label="红色三维苹果。滑动或按方向键旋转，双击或按空格复位。"></canvas>
+<body><canvas tabindex="0" aria-label="点击或按回车键打开礼物盒。"></canvas>
 <dialog aria-labelledby="wish"><p id="wish">圣诞节快乐，<br>我爱你诗诗宝宝</p><button aria-label="关闭祝福">×</button></dialog>
 <script>
 const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d',{alpha:false})
@@ -120,113 +120,115 @@ function goldPaint(n,points){
  for(const [t,c] of [[0,'#b06404'],[h-.22,'#ffc21d'],[h,'#fffad1'],[h+.09,'#ffe878'],[h+.26,'#ee9600'],[1,'#ffcf38']])g.addColorStop(t,c)
  return g
 }
-let stage='tree',progress=0
-const treeLabel='点击圣诞树，或按回车键，让苹果落下。'
-canvas.setAttribute('aria-label',treeLabel)
-const clamp=v=>max(0,min(1,v))
-const smooth=v=>{v=clamp(v);return v*v*(3-2*v)}
-const tree=document.createElement('canvas')
-let treeSize
-function buildTree(){
- treeSize=min(canvas.width*.385,canvas.height*.231)
- const S=treeSize
- tree.width=Math.ceil(S*2.55);tree.height=Math.ceil(S*3.95)
- const c=tree.getContext('2d')
- c.translate(tree.width/2,tree.height/2)
- c.scale(S,S);c.lineJoin='round'
- function poly(ps,col,edge='#02150f'){
-  c.beginPath();ps.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.closePath()
-  c.fillStyle=col;c.fill();c.lineWidth=max(.0048,.83*dpr/S);c.strokeStyle=edge;c.stroke()
- }
- function jewel(x,y,r,colors,edge){
-  const pts=Array.from({length:8},(_,i)=>[x+r*cos(i*PI/4),y+r*sin(i*PI/4)])
-  for(let i=0;i<8;i++)poly([pts[i],pts[(i+1)%8],[x-r*.26,y-r*.34]],colors[i],edge)
- }
- poly([[-.13,1.13],[.13,1.13],[.13,1.67],[0,1.72],[-.13,1.67]],'#673521','#291109')
- poly([[-.13,1.13],[0,1.2],[0,1.72],[-.13,1.67]],'#a26639','#291109')
- const bulbs=[]
- for(let k=0;k<5;k++){
-  let R=[1.08,.926,.755,.57,.396][k],bottom=[1.35,.88,.414,-.038,-.488][k],top=bottom-[1.38,1.29,1.17,1.02,.88][k]
-  let rows=[],N=20
-  for(let j=0;j<=4;j++){
-   let row=[]
-   for(let i=0;i<N;i++){
-    const a=2*PI*(i+(j%2)*.44+k*.18)/N
-    const radius=R*[.025,.28,.515,.74,i%2?.9:1][j]
-    const y=top+(bottom-top)*[0,.34,.59,.8,1][j]+radius*.118*sin(a)+(j===4?(i%2?-.089:.059)*R:0)
-    row.push([radius*cos(a),y,radius*sin(a)])
-   }
-   rows.push(row)
-  }
-  const tris=[]
-  function facet(a,b,d){
-   const n=unit(cross(sub(b,a),sub(d,a)))
-   if(n[2]<0)return
-   const v=max(0,dot(n,[-.62,-.62,.49]))
-   const z=(a[2]+b[2]+d[2])/3
-   const tint=(.25+.75*v)*(.68+.32*clamp(z/R*1.8))
-   const glint=pow(v,6)
-   tris.push([z,[a,b,d],`rgb(${3+18*tint+16*glint},${25+132*tint+18*glint},${19+74*tint+14*glint})`])
-  }
-  for(let j=1;j<5;j++)for(let i=0;i<N;i++){
-   let h=(i+1)%N,a=rows[j-1][i],b=rows[j-1][h],d=rows[j][i],e=rows[j][h]
-   if(j%2){facet(a,d,b);facet(d,e,b)}else{facet(a,d,e);facet(a,e,b)}
-  }
-  for(const [,points,col] of tris.sort((a,b)=>a[0]-b[0]))poly(points,col)
-  for(let i=0;i<5-Math.round(k*.65);i++){
-   const t=(i+.45)/(5-Math.round(k*.65))
-   let x=R*(t-.5)*1.53,y=bottom-R*(.11+.126*sin(5*t+k*2))
-   if(hypot(x+.42,y+.17)>.34)bulbs.push([x,y,.019+.012*(.5+.5*cos(i+4*k))])
-  }
- }
- for(const [x,y,r] of bulbs){
-  const glow=c.createRadialGradient(x,y,0,x,y,.1)
-  glow.addColorStop(0,'#ffcf5560');glow.addColorStop(1,'#ffb53000')
-  c.fillStyle=glow;c.fillRect(x-.1,y-.1,.2,.2)
-  jewel(x,y,r,['#e39324','#ffba39','#ffed9c','#ffce48','#fff9bc','#fffce3','#ffec92','#ffb02f'],'#d79235')
- }
- const star=Array.from({length:10},(_,i)=>{
-  const r=i%2?.115:.257
-  return [sin(i*PI/5)*r,-1.5-cos(i*PI/5)*r]
- })
- for(let i=0;i<10;i++)poly([[0,-1.5],star[i],star[(i+1)%10]],['#ffbd1d','#fff7ae','#d78406','#ffda4e','#f8a400','#fff3a3','#c57904','#ffcb29','#fff5a7','#ffda4e'][i],'#8c510e')
- c.beginPath();c.moveTo(-.335,-.528);c.lineTo(-.45,-.374);c.strokeStyle='#cfa24a';c.lineWidth=.011;c.stroke()
+let stage='gift',progress=0
+const ease=t=>{t=min(1,max(0,t));return t*t*(3-2*t)}
+const giftScale=()=>min(canvas.width*.307,canvas.height*.205)
+const gold=['#94500a','#cb7713','#efa927','#ffce56','#ffe492','#fff4c3']
+const green=['#02261f','#03392d','#03503e','#08694b','#0a815a','#169965']
+const line='#001d19',seam='#834408'
+function panel(points,color,border=line){
+ ctx.beginPath()
+ points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y))
+ ctx.closePath();ctx.fillStyle=color;ctx.fill()
+ ctx.strokeStyle=border;ctx.stroke()
 }
-function drop(){
- if(stage!=='tree')return
- stage='dropping'
+function wrapSide(a,b,h,bright,lid=false){
+ const at=(t,y)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t+h*y]
+ for(let j=0;j<2;j++)for(let i=0;i<3;i++){
+  const A=at(i/3,j/2),B=at((i+1)/3,j/2),C=at((i+1)/3,(j+1)/2),D=at(i/3,(j+1)/2)
+  let v=(bright?3:1)+(lid?1:0)
+  if((j+i)%2){panel([A,B,D],green[v]);panel([B,C,D],green[v+1])}
+  else{panel([A,B,C],green[v+1]);panel([A,C,D],green[v])}
+ }
+ for(let [u,v,k] of [[.403,.419,1],[.419,.545,3],[.545,.585,4],[.585,.597,2]]){
+  panel([at(u,0),at(v,0),at(v,1),at(u,1)],gold[k-(bright?0:1)],seam)
+ }
+ if(!lid)panel([a,b,at(1,.085),at(0,.11)],'#000d0d66','#001b1933')
+}
+function bow(){
+ ctx.save();ctx.translate(0,-.875)
+ for(let side of [-1,1]){
+  ctx.save();ctx.scale(side,1);ctx.rotate(side*.065)
+  panel([[0,0],[.21,-.02],[.72,.09],[.55,.11],[.58,.205],[.27,.15]],gold[2],seam)
+  panel([[0,0],[.55,.11],[.58,.205]],gold[4],seam)
+  const outer=[[.015,-.01],[.24,-.32],[.55,-.485],[.76,-.42],[.83,-.235],[.67,-.054],[.32,.048],[.05,.04]]
+  const inner=[[.13,-.022],[.32,-.215],[.53,-.32],[.635,-.30],[.65,-.21],[.55,-.15],[.31,-.064],[.15,-.025]]
+  panel(inner,'#683006',seam)
+  panel([inner[1],inner[2],inner[3],inner[4],inner[6]],'#311505',seam)
+  for(let i=0;i<7;i++){
+   let k=[3,4,5,3,2,3,2][i]
+   panel([outer[i],outer[i+1],inner[i]],gold[k],seam)
+   panel([inner[i],outer[i+1],inner[i+1]],gold[[1,2,3,2,4,5,3][i]],seam)
+  }
+  ctx.restore()
+ }
+ const knot=[[-.16,-.085],[-.07,-.16],[.11,-.14],[.17,.01],[.08,.116],[-.106,.098]]
+ knot.forEach((a,i)=>panel([a,knot[(i+1)%6],[.012,-.047]],gold[[3,5,4,2,3,1][i]],seam))
+ ctx.restore()
+}
+function box(front){
+ const S=giftScale(),t=progress,low=ease((t-.51)/.4)
+ ctx.save();ctx.translate(canvas.width/2,canvas.height/2+S*(.04+low*2.1));ctx.scale(S,S)
+ ctx.lineJoin='round';ctx.lineWidth=max(.0065,.8*dpr/S)
+ ctx.globalAlpha=1-ease((t-.62)/.27)
+ const L=[-1.18,-.49],R=[1.18,-.58],F=[.23,-.065],B=[-.23,-1.005]
+ if(!front){
+  panel([L,B,R,F],'#011914')
+  panel([B,R,F,[-.23,.32]],'#053328')
+  panel([L,B,[-.23,.32],F],'#011e18')
+ }else{
+  wrapSide(L,F,1.28,true);wrapSide(F,R,1.28,false)
+  ctx.save()
+  const open=ease(t/.35)
+  ctx.translate(.89*open,-1.28*open);ctx.rotate(.62*open)
+  ctx.globalAlpha=1-ease((t-.22)/.12)
+  const l=[-1.25,-.815],r=[1.25,-.91],f=[.244,-.365],b=[-.244,-1.36],o=[0,-.8625]
+  wrapSide(l,f,.33,true,true);wrapSide(f,r,.33,false,true)
+  panel([l,b,o],green[5]);panel([o,b,r],green[4]);panel([l,o,f],green[4]);panel([f,o,r],green[3])
+  const lerp=(a,b,t)=>a.map((x,i)=>x+(b[i]-x)*t)
+  for(let [a,b1,c,d] of [[l,f,b,r],[l,b,f,r]]){
+   for(let [u,v,k] of [[.402,.43,2],[.43,.555,4],[.555,.598,3]])
+    panel([lerp(a,b1,u),lerp(a,b1,v),lerp(c,d,v),lerp(c,d,u)],gold[k],seam)
+  }
+  bow();ctx.restore()
+ }
+ ctx.restore()
+}
+function unwrap(){
+ if(stage!=='gift')return
+ stage='opening'
+ canvas.style.cursor='default'
  const start=performance.now()
  function tick(t){
-  progress=reduced.matches?1:clamp((t-start)/1350)
+  progress=reduced.matches?1:min(1,max(0,(t-start)/2450))
   if(progress===1){
-   stage='apple'
-   canvas.setAttribute('aria-label','滑动旋转苹果，点金色三角面打开祝福，双击复位。')
+   stage='apple';canvas.style.cursor=''
+   canvas.setAttribute('aria-label','滑动旋转苹果，点击金色面打开祝福，双击复位。')
   }
   draw()
-  if(stage==='dropping')requestAnimationFrame(tick)
+  if(stage==='opening')requestAnimationFrame(tick)
  }
  requestAnimationFrame(tick)
 }
+canvas.style.cursor='pointer'
+canvas.onclick=unwrap
+
 
 function draw(){
  goldPoints=null
  let W=canvas.width,H=canvas.height
  ctx.fillStyle='black';ctx.fillRect(0,0,W,H)
- let cx=W/2,cy=H/2
+ let cy=H/2
  scale=min(W*.319,H*.292)
  if(stage!=='apple'){
-  const t=progress,S=treeSize,zoom=smooth((t-.22)/.68)
-  ctx.save()
-  ctx.globalAlpha=1-smooth((t-.13)/.47)
-  ctx.drawImage(tree,(W-tree.width)/2,(H-tree.height)/2-S*1.42*t*t)
-  ctx.restore()
-  cx-=S*.42*(1-smooth(t/.76))
-  const fall=clamp(t/.53)
-  cy+=S*(-.17+.74*fall*fall-.57*smooth((t-.53)/.42))
-  scale=.196*S*(1-zoom)+scale*zoom
+  box(false)
+  if(stage==='gift'){box(true);return}
+  const zoom=ease((progress-.54)/.46),S=giftScale()
+  cy+=S*(.005-.63*ease((progress-.36)/.27))*(1-zoom)
+  scale=.61*S*(1-zoom)+scale*zoom
  }
  let world=vertices.map(v=>matrix.map(row=>dot(row,v)))
- let screen=world.map(([x,y,z])=>[cx+scale*x*6/(6-z),cy+scale*(.124-y*6/(6-z))])
+ let screen=world.map(([x,y,z])=>[W/2+scale*x*6/(6-z),cy+scale*(.124-y*6/(6-z))])
  let queue=[]
  for(let [a,b,c,type,kind] of faces){
   let p=world[a],q=world[b],r=world[c],n=unit(cross(sub(q,p),sub(r,p)))
@@ -260,11 +262,12 @@ function draw(){
   ctx.strokeStyle=isGold?'#ffde78':'rgba(49,3,11,.74)'
   ctx.fillStyle=color;ctx.fill();ctx.stroke()
  }
+ if(stage==='opening')box(true)
 }
 function resize(){
  dpr=min(devicePixelRatio,3)
  canvas.width=canvas.clientWidth*dpr;canvas.height=canvas.clientHeight*dpr
- if(stage!=='apple')buildTree()
+ scale=min(canvas.width*.319,canvas.height*.292)
  draw()
 }
 window.onresize=resize;resize()
@@ -312,14 +315,9 @@ canvas.onpointerup=e=>{
  }
  frame=requestAnimationFrame(spin)
 }
-canvas.onclick=e=>{
- if(stage!=='tree')return
- const dx=(e.clientX*dpr-canvas.width/2)/treeSize,dy=(e.clientY*dpr-canvas.height/2)/treeSize
- if(dy>=-1.85&&dy<=1.8&&Math.abs(dx)<=max(.32,.36+(dy+1.2)*.335))drop()
-}
 window.onkeydown=e=>{
  if(stage!=='apple'){
-  if(e.key==='Enter'||e.key===' '){e.preventDefault();drop()}
+  if(e.key==='Enter'||e.key===' '){e.preventDefault();unwrap()}
   return
  }
  if(greeting.open||e.target.tagName==="BUTTON")return
