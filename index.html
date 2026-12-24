@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>红苹果 / MESH 01</title>
+<style>
+*{margin:0;background:#000}canvas{display:block;width:100vw;height:100vh;height:100dvh;touch-action:none;cursor:grab;outline:none;-webkit-tap-highlight-color:transparent}
+canvas:active{cursor:grabbing}
+</style></head>
+<body><canvas tabindex="0" aria-label="红色三维苹果。滑动或按方向键旋转，双击或按空格复位。"></canvas>
+<script>
+const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d',{alpha:false})
+const {sin,cos,hypot,PI,max,min,pow}=Math
+const sub=(a,b)=>a.map((v,i)=>v-b[i])
+const cross=([x,y,z],[a,b,c])=>[y*c-z*b,z*a-x*c,x*b-y*a]
+const unit=v=>v.map(x=>x/(hypot(...v)||1))
+const dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0)
+const vertices=[],faces=[]
+function point(...p){return vertices.push(p)-1}
+function tri(a,b,c,type){faces.push([a,b,c,type])}
+function loft(rows,n,type){
+ let last
+ rows.forEach(([r,y,w=0,x=0],i)=>{
+  let row=[]
+  for(let j=0;j<n;j++){
+   let t=2*PI*(j+(i%2)*.46)/n,l=cos(5*t+.6),R=r*(1+w*.64*l+.012*sin(3*t))
+   row.push(point(x+R*cos(t),y+w*l,R*sin(t)))
+  }
+  if(last)for(let j=0;j<n;j++){
+   let k=(j+1)%n,a=last[j],b=last[k],c=row[j],d=row[k]
+   if(i%2){tri(a,b,c,type);tri(c,b,d,type)}
+   else{tri(a,b,d,type);tri(a,d,c,type)}
+  }
+  last=row
+ })
+}
+loft([[0,.49],[.19,.635,.023],[.395,.768,.056],[.61,.785,.065],[.816,.672,.047],[.96,.47,.03],[1.003,.215,.021],[.976,-.04,.022],[.897,-.28,.029],[.78,-.51,.04],[.652,-.718,.05],[.48,-.82,.052],[.29,-.793,.04],[.135,-.692,.016],[0,-.665]],18,0)
+loft([[0,1.232,0,-.16],[.049,1.23,0,-.16],[.048,1.06,0,-.074],[.048,.87,0,-.02],[.061,.65],[.075,.46],[0,.44]],7,1)
+let root=point(-.065,1.01,0),end=point(.72,1.305,-.1)
+let ribs=[[root,root,root]]
+for(let [x,y,w,z] of [[.105,1.12,.105,0],[.31,1.207,.146,.01],[.51,1.26,.094,-.035]])
+ ribs.push([point(x,y+w*.62,z-w),point(x,y+.026,z+.035),point(x,y-w*.88,z+w)])
+ribs.push([end,end,end])
+for(let i=1;i<ribs.length;i++)for(let j=0;j<2;j++){
+ let a=ribs[i-1],b=ribs[i]
+ tri(a[j],a[j+1],b[j],2);tri(b[j],a[j+1],b[j+1],2)
+}
+const initial=[[1,0,0],[0,cos(.235),-sin(.235)],[0,sin(.235),cos(.235)]]
+let matrix=initial,scale,dpr
+function rotate(dx,dy){
+ let t=hypot(dx,dy)
+ if(!t)return
+ let axis=[dy/t,dx/t,0]
+ matrix=matrix[0].map((_,i)=>{
+ let v=matrix.map(row=>row[i]),u=cross(axis,v)
+ return v.map((x,j)=>x*cos(t)+u[j]*sin(t)+axis[j]*dot(v,axis)*(1-cos(t)))
+ }).map((_,i,cols)=>cols.map(v=>v[i]))
+ draw()
+}
+const light=unit([-.63,.84,.61]),shine=unit([-.4,.53,1])
+function draw(){
+ let W=canvas.width,H=canvas.height
+ ctx.fillStyle='black';ctx.fillRect(0,0,W,H)
+ let world=vertices.map(v=>matrix.map(row=>dot(row,v)))
+ let screen=world.map(([x,y,z])=>[W/2+scale*x*6/(6-z),H/2+scale*(.124-y*6/(6-z))])
+ let queue=[]
+ for(let [a,b,c,type] of faces){
+  let p=world[a],q=world[b],r=world[c],n=unit(cross(sub(q,p),sub(r,p)))
+  let view=dot(n,sub([0,0,6],p))
+  if(!view||view<0&&type!==2)continue
+  if(view<0)n=n.map(v=>-v)
+  let diffuse=max(0,dot(n,light)),spec=pow(max(0,dot(n,shine)),24)
+  let rim=pow(max(0,1-view/6),3)
+  let red=61+187*diffuse+116*rim+42*spec+21*n[2]
+  let green=2+14*diffuse+98*spec,blue=12+17*diffuse+93*spec+20*rim
+  if(type===1){red=119+117*diffuse;green=21+41*diffuse;blue=20+27*diffuse}
+  if(type===2){red=128+112*diffuse+42*n[1];green=7+23*diffuse;blue=15+16*diffuse}
+  queue.push([(p[2]+q[2]+r[2])/3,a,b,c,`rgb(${red},${green},${blue})`])
+ }
+ ctx.lineWidth=max(.93*dpr,scale*.005);ctx.lineJoin='round'
+ ctx.strokeStyle='#260008'
+ for(let [,a,b,c,color] of queue.sort((a,b)=>a[0]-b[0])){
+  ctx.beginPath();ctx.moveTo(...screen[a]);ctx.lineTo(...screen[b]);ctx.lineTo(...screen[c]);ctx.closePath()
+  ctx.fillStyle=color;ctx.fill();ctx.stroke()
+ }
+}
+function resize(){
+ dpr=min(devicePixelRatio,3)
+ canvas.width=canvas.clientWidth*dpr;canvas.height=canvas.clientHeight*dpr
+ scale=min(canvas.width*.319,canvas.height*.292)
+ draw()
+}
+window.onresize=resize;resize()
+let active=null,x,y,last,vx=0,vy=0,frame,tap=0,travel
+const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+function reset(){cancelAnimationFrame(frame);matrix=initial;draw()}
+canvas.onpointerdown=e=>{
+ if(active!==null)return
+ cancelAnimationFrame(frame);active=e.pointerId;canvas.setPointerCapture(active)
+ x=e.clientX;y=e.clientY;last=e.timeStamp;vx=vy=travel=0
+}
+canvas.onpointermove=e=>{
+ if(active!==e.pointerId)return
+ let k=dpr/scale*1.34,dx=e.clientX-x,dy=e.clientY-y,dt=max(8,e.timeStamp-last)
+ travel+=hypot(dx,dy);x=e.clientX;y=e.clientY;last=e.timeStamp
+ vx=.45*vx+.55*dx*k/dt;vy=.45*vy+.55*dy*k/dt
+ rotate(dx*k,dy*k)
+}
+canvas.onpointercancel=()=>active=null
+canvas.onpointerup=e=>{
+ if(active!==e.pointerId)return
+ active=null
+ if(travel<5){
+ if(tap&&e.timeStamp-tap<320){reset();tap=0}else tap=e.timeStamp
+ return
+ }
+ tap=0
+ if(reduced.matches||e.timeStamp-last>85)return
+ let now=performance.now()
+ function spin(t){
+ let dt=min(40,max(0,t-now));now=t
+ let decay=Math.exp(-dt/285);vx*=decay;vy*=decay
+ rotate(vx*dt,vy*dt)
+ if(hypot(vx,vy)>.00005)frame=requestAnimationFrame(spin)
+ }
+ frame=requestAnimationFrame(spin)
+}
+window.onkeydown=e=>{
+ let moves={ArrowLeft:[-.12,0],ArrowRight:[.12,0],ArrowUp:[0,-.12],ArrowDown:[0,.12]}
+ if(e.key===' ')reset()
+ if(moves[e.key]){cancelAnimationFrame(frame);rotate(...moves[e.key])}
+}
+</script></body></html>
+
