@@ -14,11 +14,10 @@ dialog::backdrop{background:#090002b8;backdrop-filter:blur(7px)}
 dialog p{font:500 clamp(24px,6.7vw,48px)/1.75 "Songti SC","Noto Serif CJK SC",SimSun,serif;letter-spacing:.1em;text-shadow:0 2px 15px #410000;color:#fff3cb}
 dialog p::before,dialog p::after{content:"✧　✦　✧";display:block;font:20px/3 serif;color:#ffda7c}
 dialog button{position:absolute;top:calc(100% + 4vh);bottom:auto;width:44px;border:none;font:28px/1 serif;letter-spacing:0;text-indent:0}
-@media(max-height:480px){#start{left:auto;right:3vw;transform:none;width:84px;bottom:4vh}dialog p{font-size:24px}dialog p::after{display:none}dialog button{top:100%}}
+@media(max-height:480px){dialog p{font-size:24px}dialog p::after{display:none}dialog button{top:100%}}
 @media(prefers-reduced-motion:no-preference){dialog[open] p{animation:appear .65s ease-out}@keyframes appear{from{opacity:0;transform:translateY(12px)}}}
 </style></head>
 <body><canvas tabindex="0" aria-label="红色三维苹果。滑动或按方向键旋转，双击或按空格复位。"></canvas>
-<button id="start">开始</button>
 <dialog aria-labelledby="wish"><p id="wish">圣诞节快乐，<br>我爱你诗诗宝宝</p><button aria-label="关闭祝福">×</button></dialog>
 <script>
 const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d',{alpha:false})
@@ -105,13 +104,12 @@ function chrome(n,p,q,r,points,red,green,blue){
 }
 const score=f=>f.slice(0,3).reduce((sum,id)=>{
  const [x,y,z]=vertices[id]
- return sum+(x-.29)**2+(y-.45)**2+(z-.95)**2
+ return sum+(x-.91)**2+(y-.21)**2+(z+.4)**2
 },0)
 const golden=skin.filter(f=>!f[4]).sort((a,b)=>score(a)-score(b))[0]
 golden[4]='gold'
 const greeting=document.querySelector('dialog')
 function reveal(){cancelAnimationFrame(frame);active=null;greeting.showModal()}
-document.querySelector('#start').onclick=reveal
 greeting.querySelector('button').onclick=()=>greeting.close()
 let goldPoints
 function goldPaint(n,points){
