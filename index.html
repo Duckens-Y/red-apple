@@ -120,12 +120,113 @@ function goldPaint(n,points){
  for(const [t,c] of [[0,'#b06404'],[h-.22,'#ffc21d'],[h,'#fffad1'],[h+.09,'#ffe878'],[h+.26,'#ee9600'],[1,'#ffcf38']])g.addColorStop(t,c)
  return g
 }
+let stage='tree',progress=0
+const treeLabel='点击圣诞树，或按回车键，让苹果落下。'
+canvas.setAttribute('aria-label',treeLabel)
+const clamp=v=>max(0,min(1,v))
+const smooth=v=>{v=clamp(v);return v*v*(3-2*v)}
+const tree=document.createElement('canvas')
+let treeSize
+function buildTree(){
+ treeSize=min(canvas.width*.385,canvas.height*.231)
+ const S=treeSize
+ tree.width=Math.ceil(S*2.55);tree.height=Math.ceil(S*3.95)
+ const c=tree.getContext('2d')
+ c.translate(tree.width/2,tree.height/2)
+ c.scale(S,S);c.lineJoin='round'
+ function poly(ps,col,edge='#02150f'){
+  c.beginPath();ps.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.closePath()
+  c.fillStyle=col;c.fill();c.lineWidth=max(.0048,.83*dpr/S);c.strokeStyle=edge;c.stroke()
+ }
+ function jewel(x,y,r,colors,edge){
+  const pts=Array.from({length:8},(_,i)=>[x+r*cos(i*PI/4),y+r*sin(i*PI/4)])
+  for(let i=0;i<8;i++)poly([pts[i],pts[(i+1)%8],[x-r*.26,y-r*.34]],colors[i],edge)
+ }
+ poly([[-.13,1.13],[.13,1.13],[.13,1.67],[0,1.72],[-.13,1.67]],'#673521','#291109')
+ poly([[-.13,1.13],[0,1.2],[0,1.72],[-.13,1.67]],'#a26639','#291109')
+ const bulbs=[]
+ for(let k=0;k<5;k++){
+  let R=[1.08,.926,.755,.57,.396][k],bottom=[1.35,.88,.414,-.038,-.488][k],top=bottom-[1.38,1.29,1.17,1.02,.88][k]
+  let rows=[],N=20
+  for(let j=0;j<=4;j++){
+   let row=[]
+   for(let i=0;i<N;i++){
+    const a=2*PI*(i+(j%2)*.44+k*.18)/N
+    const radius=R*[.025,.28,.515,.74,i%2?.9:1][j]
+    const y=top+(bottom-top)*[0,.34,.59,.8,1][j]+radius*.118*sin(a)+(j===4?(i%2?-.089:.059)*R:0)
+    row.push([radius*cos(a),y,radius*sin(a)])
+   }
+   rows.push(row)
+  }
+  const tris=[]
+  function facet(a,b,d){
+   const n=unit(cross(sub(b,a),sub(d,a)))
+   if(n[2]<0)return
+   const v=max(0,dot(n,[-.62,-.62,.49]))
+   const z=(a[2]+b[2]+d[2])/3
+   const tint=(.25+.75*v)*(.68+.32*clamp(z/R*1.8))
+   const glint=pow(v,6)
+   tris.push([z,[a,b,d],`rgb(${3+18*tint+16*glint},${25+132*tint+18*glint},${19+74*tint+14*glint})`])
+  }
+  for(let j=1;j<5;j++)for(let i=0;i<N;i++){
+   let h=(i+1)%N,a=rows[j-1][i],b=rows[j-1][h],d=rows[j][i],e=rows[j][h]
+   if(j%2){facet(a,d,b);facet(d,e,b)}else{facet(a,d,e);facet(a,e,b)}
+  }
+  for(const [,points,col] of tris.sort((a,b)=>a[0]-b[0]))poly(points,col)
+  for(let i=0;i<5-Math.round(k*.65);i++){
+   const t=(i+.45)/(5-Math.round(k*.65))
+   let x=R*(t-.5)*1.53,y=bottom-R*(.11+.126*sin(5*t+k*2))
+   if(hypot(x+.42,y+.17)>.34)bulbs.push([x,y,.019+.012*(.5+.5*cos(i+4*k))])
+  }
+ }
+ for(const [x,y,r] of bulbs){
+  const glow=c.createRadialGradient(x,y,0,x,y,.1)
+  glow.addColorStop(0,'#ffcf5560');glow.addColorStop(1,'#ffb53000')
+  c.fillStyle=glow;c.fillRect(x-.1,y-.1,.2,.2)
+  jewel(x,y,r,['#e39324','#ffba39','#ffed9c','#ffce48','#fff9bc','#fffce3','#ffec92','#ffb02f'],'#d79235')
+ }
+ const star=Array.from({length:10},(_,i)=>{
+  const r=i%2?.115:.257
+  return [sin(i*PI/5)*r,-1.5-cos(i*PI/5)*r]
+ })
+ for(let i=0;i<10;i++)poly([[0,-1.5],star[i],star[(i+1)%10]],['#ffbd1d','#fff7ae','#d78406','#ffda4e','#f8a400','#fff3a3','#c57904','#ffcb29','#fff5a7','#ffda4e'][i],'#8c510e')
+ c.beginPath();c.moveTo(-.335,-.528);c.lineTo(-.45,-.374);c.strokeStyle='#cfa24a';c.lineWidth=.011;c.stroke()
+}
+function drop(){
+ if(stage!=='tree')return
+ stage='dropping'
+ const start=performance.now()
+ function tick(t){
+  progress=reduced.matches?1:clamp((t-start)/1350)
+  if(progress===1){
+   stage='apple'
+   canvas.setAttribute('aria-label','滑动旋转苹果，点金色三角面打开祝福，双击复位。')
+  }
+  draw()
+  if(stage==='dropping')requestAnimationFrame(tick)
+ }
+ requestAnimationFrame(tick)
+}
+
 function draw(){
  goldPoints=null
  let W=canvas.width,H=canvas.height
  ctx.fillStyle='black';ctx.fillRect(0,0,W,H)
+ let cx=W/2,cy=H/2
+ scale=min(W*.319,H*.292)
+ if(stage!=='apple'){
+  const t=progress,S=treeSize,zoom=smooth((t-.22)/.68)
+  ctx.save()
+  ctx.globalAlpha=1-smooth((t-.13)/.47)
+  ctx.drawImage(tree,(W-tree.width)/2,(H-tree.height)/2-S*1.42*t*t)
+  ctx.restore()
+  cx-=S*.42*(1-smooth(t/.76))
+  const fall=clamp(t/.53)
+  cy+=S*(-.17+.74*fall*fall-.57*smooth((t-.53)/.42))
+  scale=.196*S*(1-zoom)+scale*zoom
+ }
  let world=vertices.map(v=>matrix.map(row=>dot(row,v)))
- let screen=world.map(([x,y,z])=>[W/2+scale*x*6/(6-z),H/2+scale*(.124-y*6/(6-z))])
+ let screen=world.map(([x,y,z])=>[cx+scale*x*6/(6-z),cy+scale*(.124-y*6/(6-z))])
  let queue=[]
  for(let [a,b,c,type,kind] of faces){
   let p=world[a],q=world[b],r=world[c],n=unit(cross(sub(q,p),sub(r,p)))
@@ -163,7 +264,7 @@ function draw(){
 function resize(){
  dpr=min(devicePixelRatio,3)
  canvas.width=canvas.clientWidth*dpr;canvas.height=canvas.clientHeight*dpr
- scale=min(canvas.width*.319,canvas.height*.292)
+ if(stage!=='apple')buildTree()
  draw()
 }
 window.onresize=resize;resize()
@@ -171,6 +272,7 @@ let active=null,x,y,last,vx=0,vy=0,frame,tap=0,travel
 const reduced=matchMedia('(prefers-reduced-motion: reduce)')
 function reset(){cancelAnimationFrame(frame);matrix=initial;draw()}
 canvas.onpointerdown=e=>{
+ if(stage!=='apple')return
  if(active!==null)return
  cancelAnimationFrame(frame);active=e.pointerId;canvas.setPointerCapture(active)
  x=e.clientX;y=e.clientY;last=e.timeStamp;vx=vy=travel=0
@@ -210,7 +312,16 @@ canvas.onpointerup=e=>{
  }
  frame=requestAnimationFrame(spin)
 }
+canvas.onclick=e=>{
+ if(stage!=='tree')return
+ const dx=(e.clientX*dpr-canvas.width/2)/treeSize,dy=(e.clientY*dpr-canvas.height/2)/treeSize
+ if(dy>=-1.85&&dy<=1.8&&Math.abs(dx)<=max(.32,.36+(dy+1.2)*.335))drop()
+}
 window.onkeydown=e=>{
+ if(stage!=='apple'){
+  if(e.key==='Enter'||e.key===' '){e.preventDefault();drop()}
+  return
+ }
  if(greeting.open||e.target.tagName==="BUTTON")return
  let moves={ArrowLeft:[-.12,0],ArrowRight:[.12,0],ArrowUp:[0,-.12],ArrowDown:[0,.12]}
  if(e.key===' ')reset()
