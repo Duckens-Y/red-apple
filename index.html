@@ -58,16 +58,61 @@ function rotate(dx,dy){
  draw()
 }
 const light=unit([-.63,.84,.61]),shine=unit([-.4,.53,1])
+// Shuffle only non-degenerate skin triangles. Preserve the pattern on rotation.
+let seed=36
+function randomFace(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
+const skin=faces.filter(([a,b,c,t])=>!t&&hypot(...cross(sub(vertices[b],vertices[a]),sub(vertices[c],vertices[a])))>1e-7)
+for(let i=skin.length-1;i>0;i--){
+ const j=Math.floor(randomFace()*(i+1))
+ ;[skin[i],skin[j]]=[skin[j],skin[i]]
+}
+const selected=[]
+for(const face of skin){
+ if(selected.some(other=>face.slice(0,3).filter(v=>other.slice(0,3).includes(v)).length>=2))continue
+ face[4]=selected.length%2?'glass':'mirror'
+ selected.push(face)
+ if(selected.length===Math.round(skin.length*.15))break
+}
+function materialPaint(kind,n,p,q,r,points){
+ const eye=unit(p.map((v,i)=>(i===2?6:0)-(v+q[i]+r[i])/3))
+ const facing=max(0,dot(n,eye))
+ const [rx,ry,rz]=n.map((v,i)=>2*facing*v-eye[i])
+ const u=ry+.36*rx+.14*rz
+ const angle=Math.atan2(rx,rz)*1+1.13
+ const cx=points.reduce((s,v)=>s+v[0],0)/3,cy=points.reduce((s,v)=>s+v[1],0)/3
+ const dx=cos(angle)*scale*.15,dy=sin(angle)*scale*.15
+ const g=ctx.createLinearGradient(cx-dx,cy-dy,cx+dx,cy+dy)
+ if(kind==='glass'){
+  const a=.12+.34*pow(1-facing,3)+.14*max(0,ry)
+  const h=.49+.33*sin(5*u+rx)
+  for(const [t,k] of [[0,.9],[h-.12,.32],[h,1.85],[h+.038,.6],[1,.16]])
+   g.addColorStop(t,'rgba(194,236,255,'+min(1,k*a)+')')
+ }else{
+  // Reflected studio horizon and softboxes in a black environment.
+  for(let i=0;i<=16;i++){
+   const t=i/16,v=u+(.5-t)*.71
+   const box=pow(max(0,cos(v*5+rx*2)),12)
+   const L=min(251,26+110*max(0,v)+158*box+137*Math.exp(-Math.abs(v+.12)*16)+54*(1-t))
+   g.addColorStop(t,'rgb('+(L+max(0,-v)*40)+','+(L*.99)+','+(L+12)+')')
+  }
+ }
+ return g
+}
 function draw(){
  let W=canvas.width,H=canvas.height
  ctx.fillStyle='black';ctx.fillRect(0,0,W,H)
  let world=vertices.map(v=>matrix.map(row=>dot(row,v)))
  let screen=world.map(([x,y,z])=>[W/2+scale*x*6/(6-z),H/2+scale*(.124-y*6/(6-z))])
  let queue=[]
- for(let [a,b,c,type] of faces){
+ for(let [a,b,c,type,kind] of faces){
   let p=world[a],q=world[b],r=world[c],n=unit(cross(sub(q,p),sub(r,p)))
   let view=dot(n,sub([0,0,6],p))
-  if(!view||view<0&&type!==2)continue
+  if(!view||view<0&&type===1)continue
+  if(view<0&&!type){
+   const inner=33+38*Math.abs(n[1])
+   queue.push([-6+(p[2]+q[2]+r[2])/3,a,b,c,kind==='glass'?'#101018':'rgb('+inner+',8,16)','#19050b'])
+   continue
+  }
   if(view<0)n=n.map(v=>-v)
   let diffuse=max(0,dot(n,light)),spec=pow(max(0,dot(n,shine)),24)
   let rim=pow(max(0,1-view/6),3)
@@ -82,13 +127,14 @@ function draw(){
   let blue=9+13*tone+8*streak+102*spec+4*rim
   if(type===1){red=82+87*diffuse;green=45+63*diffuse;blue=20+35*diffuse}
   if(type===2){red=37+80*tone;green=73+98*tone;blue=21+20*tone}
-  queue.push([(p[2]+q[2]+r[2])/3,a,b,c,`rgb(${red},${green},${blue})`])
+  const paint=kind?materialPaint(kind,n,p,q,r,[screen[a],screen[b],screen[c]]):`rgb(${red},${green},${blue})`
+  queue.push([(p[2]+q[2]+r[2])/3,a,b,c,paint,kind==='glass'?'#afd8ecac':kind?'#181c27':'#260008'])
  }
  ctx.lineWidth=max(.93*dpr,scale*.005);ctx.lineJoin='round'
  ctx.strokeStyle='#260008'
- for(let [,a,b,c,color] of queue.sort((a,b)=>a[0]-b[0])){
+ for(let [,a,b,c,color,edge] of queue.sort((a,b)=>a[0]-b[0])){
   ctx.beginPath();ctx.moveTo(...screen[a]);ctx.lineTo(...screen[b]);ctx.lineTo(...screen[c]);ctx.closePath()
-  ctx.fillStyle=color;ctx.fill();ctx.stroke()
+  ctx.strokeStyle=edge;ctx.fillStyle=color;ctx.fill();ctx.stroke()
  }
 }
 function resize(){
