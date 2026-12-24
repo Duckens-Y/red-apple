@@ -6,8 +6,20 @@
 <style>
 *{margin:0;background:#000}canvas{display:block;width:100vw;height:100vh;height:100dvh;touch-action:none;cursor:grab;outline:none;-webkit-tap-highlight-color:transparent}
 canvas:active{cursor:grabbing}
+button,dialog,dialog *{background:transparent;color:#ffe4a0}
+button{position:fixed;bottom:max(5dvh,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);font:16px "Microsoft YaHei",sans-serif;letter-spacing:.4em;text-indent:.4em;border:1px solid #af8845;border-radius:40px;width:126px;height:44px;cursor:pointer;touch-action:manipulation}
+button:hover{background:#ffc95017;border-color:#ffeabb}
+dialog{margin:auto;padding:0;border:none;width:100vw;max-width:none;text-align:center;overflow:visible}
+dialog::backdrop{background:#090002b8;backdrop-filter:blur(7px)}
+dialog p{font:500 clamp(24px,6.7vw,48px)/1.75 "Songti SC","Noto Serif CJK SC",SimSun,serif;letter-spacing:.1em;text-shadow:0 2px 15px #410000;color:#fff3cb}
+dialog p::before,dialog p::after{content:"✧　✦　✧";display:block;font:20px/3 serif;color:#ffda7c}
+dialog button{position:absolute;top:calc(100% + 4vh);bottom:auto;width:44px;border:none;font:28px/1 serif;letter-spacing:0;text-indent:0}
+@media(max-height:480px){#start{left:auto;right:3vw;transform:none;width:84px;bottom:4vh}dialog p{font-size:24px}dialog p::after{display:none}dialog button{top:100%}}
+@media(prefers-reduced-motion:no-preference){dialog[open] p{animation:appear .65s ease-out}@keyframes appear{from{opacity:0;transform:translateY(12px)}}}
 </style></head>
 <body><canvas tabindex="0" aria-label="红色三维苹果。滑动或按方向键旋转，双击或按空格复位。"></canvas>
+<button id="start">开始</button>
+<dialog aria-labelledby="wish"><p id="wish">圣诞节快乐，<br>我爱你诗诗宝宝</p><button aria-label="关闭祝福">×</button></dialog>
 <script>
 const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d',{alpha:false})
 const {sin,cos,hypot,PI,max,min,pow}=Math
@@ -91,7 +103,27 @@ function chrome(n,p,q,r,points,red,green,blue){
  }
  return g
 }
+const score=f=>f.slice(0,3).reduce((sum,id)=>{
+ const [x,y,z]=vertices[id]
+ return sum+(x-.29)**2+(y-.45)**2+(z-.95)**2
+},0)
+const golden=skin.filter(f=>!f[4]).sort((a,b)=>score(a)-score(b))[0]
+golden[4]='gold'
+const greeting=document.querySelector('dialog')
+function reveal(){cancelAnimationFrame(frame);active=null;greeting.showModal()}
+document.querySelector('#start').onclick=reveal
+greeting.querySelector('button').onclick=()=>greeting.close()
+let goldPoints
+function goldPaint(n,points){
+ const mid=points.reduce((s,[x,y])=>s+(x*.65+y*.76)/3,0)
+ const w=scale*.17
+ const g=ctx.createLinearGradient((mid-w)*.65,(mid-w)*.76,(mid+w)*.65,(mid+w)*.76)
+ const h=.47+.22*sin(5*n[0]-4*n[1])
+ for(const [t,c] of [[0,'#b06404'],[h-.22,'#ffc21d'],[h,'#fffad1'],[h+.09,'#ffe878'],[h+.26,'#ee9600'],[1,'#ffcf38']])g.addColorStop(t,c)
+ return g
+}
 function draw(){
+ goldPoints=null
  let W=canvas.width,H=canvas.height
  ctx.fillStyle='black';ctx.fillRect(0,0,W,H)
  let world=vertices.map(v=>matrix.map(row=>dot(row,v)))
@@ -115,12 +147,18 @@ function draw(){
   let blue=9+13*tone+8*streak+102*spec+4*rim
   if(type===1){red=82+87*diffuse;green=45+63*diffuse;blue=20+35*diffuse}
   if(type===2){red=37+80*tone;green=73+98*tone;blue=21+20*tone}
+  if(kind==='gold'){
+   goldPoints=[screen[a],screen[b],screen[c]]
+   queue.push([(p[2]+q[2]+r[2])/3,a,b,c,goldPaint(n,goldPoints),true])
+   continue
+  }
   queue.push([(p[2]+q[2]+r[2])/3,a,b,c,kind?chrome(n,p,q,r,[screen[a],screen[b],screen[c]],red,green,blue):`rgb(${red},${green},${blue})`])
  }
  ctx.lineWidth=max(.93*dpr,scale*.005);ctx.lineJoin='round'
  ctx.strokeStyle='rgba(49,3,11,.74)'
- for(let [,a,b,c,color] of queue.sort((a,b)=>a[0]-b[0])){
+ for(let [,a,b,c,color,isGold] of queue.sort((a,b)=>a[0]-b[0])){
   ctx.beginPath();ctx.moveTo(...screen[a]);ctx.lineTo(...screen[b]);ctx.lineTo(...screen[c]);ctx.closePath()
+  ctx.strokeStyle=isGold?'#ffde78':'rgba(49,3,11,.74)'
   ctx.fillStyle=color;ctx.fill();ctx.stroke()
  }
 }
@@ -151,6 +189,15 @@ canvas.onpointerup=e=>{
  if(active!==e.pointerId)return
  active=null
  if(travel<5){
+ if(goldPoints){
+  const path=new Path2D()
+  goldPoints.forEach(([x,y],i)=>i?path.lineTo(x,y):path.moveTo(x,y))
+  path.closePath()
+  ctx.save();ctx.lineWidth=10*dpr
+  const hit=ctx.isPointInPath(path,e.clientX*dpr,e.clientY*dpr)||ctx.isPointInStroke(path,e.clientX*dpr,e.clientY*dpr)
+  ctx.restore()
+  if(hit){tap=0;reveal();return}
+ }
  if(tap&&e.timeStamp-tap<320){reset();tap=0}else tap=e.timeStamp
  return
  }
@@ -166,6 +213,7 @@ canvas.onpointerup=e=>{
  frame=requestAnimationFrame(spin)
 }
 window.onkeydown=e=>{
+ if(greeting.open||e.target.tagName==="BUTTON")return
  let moves={ArrowLeft:[-.12,0],ArrowRight:[.12,0],ArrowUp:[0,-.12],ArrowDown:[0,.12]}
  if(e.key===' ')reset()
  if(moves[e.key]){cancelAnimationFrame(frame);rotate(...moves[e.key])}
